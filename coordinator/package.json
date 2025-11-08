@@ -1,0 +1,14 @@
+{
+  "name": "multi-master-coordinator-v3",
+  "version": "1.0.0",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "mysql2": "^3.11.0",
+    "mongodb": "^6.8.0"
+  }
+}

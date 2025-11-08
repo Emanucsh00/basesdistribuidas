@@ -1,0 +1,85 @@
+services:
+  mariadb_v3:
+    image: mariadb:11.3
+    container_name: mariadb_v3
+    environment:
+      MARIADB_ROOT_PASSWORD: rootpass
+      MARIADB_DATABASE: appdb_v3
+      MARIADB_USER: appuser
+      MARIADB_PASSWORD: apppass
+    command: >
+      --server-id=3
+      --log-bin=mysql-bin
+      --binlog_format=ROW
+      --binlog_row_image=FULL
+    ports:
+      - "3320:3306"
+    volumes:
+      - mariadb_v3_data:/var/lib/mysql
+      - ./mariadb/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h 127.0.0.1 -uroot -prootpass || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  mongo_a_v3:
+    image: mongo:7.0
+    container_name: mongo_a_v3
+    ports:
+      - "27217:27017"
+    volumes:
+      - mongo_a_v3_data:/data/db
+      - ./mongo/init-replica-a.sh:/docker-entrypoint-initdb.d/init-replica-a.sh:ro
+    command: ["bash", "/docker-entrypoint-initdb.d/init-replica-a.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.runCommand({ ping: 1 })' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  mongo_b_v3:
+    image: mongo:7.0
+    container_name: mongo_b_v3
+    ports:
+      - "27218:27017"
+    volumes:
+      - mongo_b_v3_data:/data/db
+      - ./mongo/init-replica-b.sh:/docker-entrypoint-initdb.d/init-replica-b.sh:ro
+    command: ["bash", "/docker-entrypoint-initdb.d/init-replica-b.sh"]
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --quiet --eval 'db.runCommand({ ping: 1 })' || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+
+  coordinator_v3:
+    build: ./coordinator
+    container_name: multi-master-coordinator-v3
+    depends_on:
+      mariadb_v3:
+        condition: service_healthy
+      mongo_a_v3:
+        condition: service_healthy
+      mongo_b_v3:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      MYSQL_HOST: mariadb_v3
+      MYSQL_PORT: 3306
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppass
+      MYSQL_DATABASE: appdb_v3
+      MONGO_A_URI: mongodb://mongo_a_v3:27017/?replicaSet=rsA_v3
+      MONGO_B_URI: mongodb://mongo_b_v3:27017/?replicaSet=rsB_v3
+      MONGO_DB: mirror_v3
+      MONGO_COLLECTION: users
+    ports:
+      - "3002:3000"
+    restart: unless-stopped
+
+volumes:
+  mariadb_v3_data:
+  mongo_a_v3_data:
+  mongo_b_v3_data:
